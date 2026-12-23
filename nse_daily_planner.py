@@ -41,7 +41,7 @@ from telegram_utils import send_telegram_message
 
 st.set_page_config(page_title="NSE Daily 8 PM Planner", layout="wide")
 st.markdown(
-    "<style>.block-container{padding-top:1.4rem;padding-bottom:1.5rem;}</style>",
+    "<style>.block-container{padding-top:3.1rem;padding-bottom:1.5rem;}</style>",
     unsafe_allow_html=True,
 )
 
@@ -255,17 +255,14 @@ if "active_group" not in st.session_state:
 if "active_page" not in st.session_state:
     st.session_state["active_page"] = "intraday_buy"
 
-# Compact single-line header + quick Back / Date badge
-hdr_l, hdr_r = st.columns([4.5, 1.5])
-with hdr_l:
-    st.markdown(f"### 📊 NSE Daily Planner &nbsp; <span style='font-size:0.85rem;opacity:0.65;'>Date: {selected_date.strftime('%d-%b-%Y')}</span>", unsafe_allow_html=True)
-with hdr_r:
-    _m_open, _m_txt = is_market_hours()
-    st.markdown(
-        f"<div style='text-align:right;padding-top:8px;font-size:0.82rem;'>"
-        f"{'🟢 <b>Market Open</b>' if _m_open else '⏸️ <b>Market Closed</b>'}</div>",
-        unsafe_allow_html=True,
-    )
+# Compact single-line header (kept clear of Streamlit Cloud's top-right toolbar)
+_m_open, _m_txt = is_market_hours()
+_m_badge = "🟢 Market Open" if _m_open else "⏸️ Market Closed"
+st.markdown(
+    f"### 📊 NSE Daily Planner &nbsp; "
+    f"<span style='font-size:0.85rem;opacity:0.7;'>Date: <b>{selected_date.strftime('%d-%b-%Y')}</b> &nbsp;•&nbsp; {_m_badge}</span>",
+    unsafe_allow_html=True,
+)
 
 grp_names = list(MENU_GROUPS.keys())
 sel_grp = st.segmented_control(
