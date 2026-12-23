@@ -2,10 +2,17 @@ import argparse
 import json
 import os
 import time
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 import pandas as pd
 
 from nse_downloader import DATA_DIR, get_nse_session
+
+IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def now_ist() -> datetime:
+    """Return current IST wall-clock datetime (safe on UTC cloud servers)."""
+    return datetime.now(IST).replace(tzinfo=None)
 
 INDEX_SYMBOLS = ["NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "NIFTYNXT50", "NIFTYFPI"]
 
@@ -31,8 +38,8 @@ SECTOR_INDICES = [
 
 
 def is_market_hours(now: datetime | None = None) -> tuple[bool, str]:
-    """Check whether current local time (IST) is within NSE session (Mon-Fri 09:00-15:40)."""
-    dt = now or datetime.now()
+    """Check whether current time (IST) is within NSE session (Mon-Fri 09:00-15:40)."""
+    dt = now or now_ist()
     if dt.weekday() >= 5:
         return False, f"Weekend ({dt.strftime('%A')}) — market closed"
     hm = (dt.hour, dt.minute)
@@ -49,7 +56,7 @@ def _pick_active_expiry(expiry_dates: list[str], now: datetime | None = None) ->
     if not expiry_dates:
         return None
     if now is None:
-        now = datetime.now()
+        now = now_ist()
     today = now.date()
     after_close = (now.hour, now.minute) >= (15, 30)
 
@@ -402,7 +409,7 @@ def evaluate_live_bias(oc: dict, idx_info: dict | None = None) -> dict:
 
 
 def save_live_snapshot(oc: dict, vix: float | None = None, bias: dict | None = None, only_market_hours: bool = True) -> str | None:
-    now = datetime.now()
+    now = now_ist()
     if only_market_hours:
         open_now, _ = is_market_hours(now)
         if not open_now:
@@ -435,7 +442,7 @@ def save_live_snapshot(oc: dict, vix: float | None = None, bias: dict | None = N
 
 
 def load_live_snapshots(date_obj: datetime | None = None, symbol: str | None = None) -> pd.DataFrame:
-    dt = date_obj or datetime.now()
+    dt = date_obj or now_ist()
     path = os.path.join(DATA_DIR, f"live_snapshots_{dt.strftime('%d%m%Y')}.csv")
     if not os.path.exists(path):
         return pd.DataFrame()
@@ -446,7 +453,7 @@ def load_live_snapshots(date_obj: datetime | None = None, symbol: str | None = N
 
 
 def _alert_state_path(date_obj: datetime | None = None) -> str:
-    dt = date_obj or datetime.now()
+    dt = date_obj or now_ist()
     return os.path.join(DATA_DIR, f"alerted_setups_{dt.strftime('%d%m%Y')}.json")
 
 

@@ -5,6 +5,7 @@ from datetime import datetime
 from nse_downloader import download_nse_eod, DATA_DIR, get_nse_session
 from nse_live_monitor import (
     INDEX_DISPLAY_MAP,
+    now_ist,
     is_market_hours,
     fetch_indices_and_vix_with_fallback,
     fetch_option_chain_with_fallback,
@@ -46,7 +47,7 @@ def _default_report_date():
                         pass
     if candidates:
         return max(candidates)
-    now = datetime.now()
+    now = now_ist()
     # Before 15:45 IST (or on weekends), latest completed EOD is previous trading day
     if now.weekday() == 5:
         return (now - timedelta(days=1)).date()
@@ -685,7 +686,7 @@ elif active_page == "live":
     with lc2:
         auto_refresh = st.checkbox(
             "Auto-refresh every 2 min (market hours only)",
-            value=False,
+            value=market_open,
             disabled=not market_open,
             key="live_auto"
         )
@@ -710,7 +711,7 @@ elif active_page == "live":
                     save_live_snapshot(oc, vix=idx_info.get("vix"), bias=bias, only_market_hours=True)
                     st.session_state[cache_key] = {
                         "ok": True,
-                        "fetched_at": datetime.now().strftime("%d-%b-%Y %H:%M:%S"),
+                        "fetched_at": now_ist().strftime("%d-%b-%Y %H:%M:%S IST"),
                         "idx_info": idx_info,
                         "oc": oc,
                         "pre": pre,
