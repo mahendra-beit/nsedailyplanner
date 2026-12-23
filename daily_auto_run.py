@@ -82,7 +82,7 @@ def run_daily_job(date_arg: str | None = None, send_telegram: bool = True):
                 load_alert_state,
                 save_alert_state,
             )
-            from nse_mcp_server import send_telegram_message
+            from telegram_utils import send_telegram_message
 
             state = load_alert_state()
             eod_key = f"EOD_BUY_{date_str}"

@@ -785,7 +785,7 @@ def check_live_buy_triggers(
         if alert_msg:
             events.append(alert_msg)
             if send_telegram:
-                from nse_mcp_server import send_telegram_message
+                from telegram_utils import send_telegram_message
                 tg_res = send_telegram_message(alert_msg)
                 events.append(f"Telegram ({sym}): {tg_res}")
 
@@ -1103,7 +1103,7 @@ def run_cli_monitor(symbol: str = "NIFTY", poll_seconds: int = 120, send_telegra
                     should_alert = True
 
             if should_alert:
-                from nse_mcp_server import send_telegram_message
+                from telegram_utils import send_telegram_message
                 tg_text = (
                     f"📡 *{symbol} Live Hint ({datetime.now().strftime('%H:%M')})*\n"
                     f"Spot: `{oc['spot']}` | VIX: `{idx_info.get('vix')}`\n"
@@ -1145,7 +1145,7 @@ def run_cli_monitor(symbol: str = "NIFTY", poll_seconds: int = 120, send_telegra
                     )
                     print(bt_msg)
                     if send_telegram:
-                        from nse_mcp_server import send_telegram_message
+                        from telegram_utils import send_telegram_message
                         print("Telegram (BTST/STBT):", send_telegram_message(bt_msg))
                     state_bt[bt_key] = now_dt.strftime("%H:%M:%S")
                     save_alert_state(state_bt, now_dt)

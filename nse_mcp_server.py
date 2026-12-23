@@ -108,48 +108,18 @@ from datetime import datetime
 from dotenv import load_dotenv
 from mcp.server.fastmcp import FastMCP
 from nse_downloader import download_nse_eod, DATA_DIR
+from telegram_utils import get_secret, send_telegram_message
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 load_dotenv(os.path.join(BASE_DIR, ".env"))
 
 # --- Telegram Settings (loaded from .env or Streamlit Cloud secrets) ---
-def _get_secret(key: str) -> str:
-    val = os.getenv(key, "").strip()
-    if val:
-        return val
-    try:
-        import streamlit as st
-        return str(st.secrets.get(key, "")).strip()
-    except Exception:
-        return ""
-
-TELEGRAM_BOT_TOKEN = _get_secret("TELEGRAM_BOT_TOKEN")
-TELEGRAM_CHAT_ID = _get_secret("TELEGRAM_CHAT_ID")
+TELEGRAM_BOT_TOKEN = get_secret("TELEGRAM_BOT_TOKEN")
+TELEGRAM_CHAT_ID = get_secret("TELEGRAM_CHAT_ID")
 EXCEL_LOG_PATH = os.path.join(DATA_DIR, "NSE_Daily_Trading_Plan.xlsx")
 
 
 mcp = FastMCP("NSE-Daily-Planner")
-
-def send_telegram_message(text: str) -> str:
-    token = TELEGRAM_BOT_TOKEN or _get_secret("TELEGRAM_BOT_TOKEN")
-    chat_id = TELEGRAM_CHAT_ID or _get_secret("TELEGRAM_CHAT_ID")
-    if not token or not chat_id:
-        return "Telegram Token/Chat ID સેટ કરેલા નથી."
-    url = f"https://api.telegram.org/bot{token}/sendMessage"
-    payload = {"chat_id": chat_id, "text": text, "parse_mode": "Markdown"}
-    try:
-        r = requests.post(url, json=payload, timeout=10)
-        if r.status_code == 200:
-            return "Telegram મેસેજ મોકલાઈ ગયો!"
-        if r.status_code == 400 and "parse entities" in r.text.lower():
-            # Fallback to plain text if Markdown parsing fails on special characters
-            r_plain = requests.post(url, json={"chat_id": TELEGRAM_CHAT_ID, "text": text}, timeout=10)
-            if r_plain.status_code == 200:
-                return "Telegram મેસેજ મોકલાઈ ગયો (plain text)!"
-            return f"Telegram ભૂલ: {r_plain.text}"
-        return f"Telegram ભૂલ: {r.text}"
-    except Exception as e:
-        return f"Telegram કનેક્શન ભૂલ: {e}"
 
 def parse_mto_file(filepath):
     rows = []

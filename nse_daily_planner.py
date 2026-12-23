@@ -26,7 +26,7 @@ from nse_backtester import (
     load_cached_panel,
     run_backtests,
 )
-from nse_mcp_server import send_telegram_message
+from telegram_utils import send_telegram_message
 
 st.set_page_config(page_title="NSE Daily 8 PM Planner", layout="wide")
 st.title("📊 NSE Daily 8 PM Pre-Market Planner & Buy/Sell Guide")
