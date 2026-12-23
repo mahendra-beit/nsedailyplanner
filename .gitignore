@@ -1,0 +1,10 @@
+.env
+fyers_token.json
+.fyers_cooldown.json
+nse_data/
+BK/
+.vscode/
+__pycache__/
+*.pyc
+*.log
+*.xlsx
