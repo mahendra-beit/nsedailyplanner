@@ -1115,7 +1115,10 @@ elif active_page == "intraday_buy":
                     if st.button("📊 Sync to Google Sheet", key="buy_sync_gs"):
                         try:
                             res_gs = sync_intraday_buy_to_gsheet(df_out, date_label=selected_date.strftime("%Y-%m-%d"))
-                            st.success(res_gs) if "Synced" in res_gs else st.warning(res_gs)
+                            if "Synced" in res_gs:
+                                st.success(res_gs)
+                            else:
+                                st.warning(res_gs)
                         except Exception as ge:
                             st.error(f"Google Sheet error: {ge}")
                 with tv_col:
@@ -1283,7 +1286,10 @@ elif active_page == "btst":
                     vix=bt_vix,
                     nifty_chg=bt_nchg,
                 )
-                st.success(res_gs) if "Synced" in res_gs else st.warning(res_gs)
+                if "Synced" in res_gs:
+                    st.success(res_gs)
+                else:
+                    st.warning(res_gs)
             except Exception as ge:
                 st.error(f"Google Sheet error: {ge}")
 
