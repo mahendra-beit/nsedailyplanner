@@ -559,30 +559,38 @@ def fetch_fyers_option_chain(symbol: str = "NIFTY", strikecount: int = 12, fyers
 
 
 def fetch_fyers_quote_vwap(symbol: str, fyers=None) -> dict | None:
-    """Real-time 5m candle LTP + exact VWAP from Fyers API v3."""
+    """Real-time 5m candle LTP + exact VWAP from Fyers API v3 (uses latest available trading day)."""
+    from datetime import timedelta
     client = fyers or get_fyers_client()
     if client is None:
         return None
-    today_s = datetime.now().strftime("%Y-%m-%d")
+    today_dt = datetime.now()
+    range_from = (today_dt - timedelta(days=5)).strftime("%Y-%m-%d")
+    range_to = today_dt.strftime("%Y-%m-%d")
     resp = client.history({
         "symbol": f"NSE:{symbol.upper()}-EQ",
         "resolution": "5",
         "date_format": "1",
-        "range_from": today_s,
-        "range_to": today_s,
+        "range_from": range_from,
+        "range_to": range_to,
         "cont_flag": "1",
     })
     candles = resp.get("candles", []) if resp.get("s") == "ok" else []
     if not candles:
         return None
     df = pd.DataFrame(candles, columns=["ts", "Open", "High", "Low", "Close", "Volume"])
+    df["dt"] = df["ts"].apply(lambda t: datetime.fromtimestamp(float(t)))
+    latest_date = df["dt"].dt.date.max()
+    df = df[df["dt"].dt.date == latest_date].copy()
+    if df.empty:
+        return None
     ltp = float(df["Close"].iloc[-1])
     day_high = float(df["High"].max())
     day_low = float(df["Low"].min())
     tp = (df["High"] + df["Low"] + df["Close"]) / 3.0
     vol_sum = float(df["Volume"].sum())
     vwap = float((tp * df["Volume"]).sum() / vol_sum) if vol_sum > 0 else ltp
-    candle_time = datetime.fromtimestamp(float(df["ts"].iloc[-1])).strftime("%H:%M")
+    candle_time = df["dt"].iloc[-1].strftime("%d-%b %H:%M")
     return {
         "symbol": symbol.upper(),
         "ltp": round(ltp, 2),

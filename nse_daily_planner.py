@@ -31,9 +31,49 @@ from nse_mcp_server import send_telegram_message
 st.set_page_config(page_title="NSE Daily 8 PM Planner", layout="wide")
 st.title("📊 NSE Daily 8 PM Pre-Market Planner & Buy/Sell Guide")
 
+def _default_report_date():
+    """Pick latest local EOD date if present; else previous trading day (avoids empty morning view)."""
+    from datetime import timedelta
+    candidates = []
+    if os.path.exists(DATA_DIR):
+        for name in os.listdir(DATA_DIR):
+            for pfx, sfx in (("sec_bhavdata_full_", ".csv"), ("MTO_", ".DAT"), ("fao_participant_oi_", ".csv")):
+                if name.startswith(pfx) and name.endswith(sfx):
+                    d_txt = name[len(pfx):-len(sfx)]
+                    try:
+                        candidates.append(datetime.strptime(d_txt, "%d%m%Y").date())
+                    except ValueError:
+                        pass
+    if candidates:
+        return max(candidates)
+    now = datetime.now()
+    # Before 15:45 IST (or on weekends), latest completed EOD is previous trading day
+    if now.weekday() == 5:
+        return (now - timedelta(days=1)).date()
+    if now.weekday() == 6:
+        return (now - timedelta(days=2)).date()
+    if (now.hour, now.minute) < (15, 45):
+        days_back = 3 if now.weekday() == 0 else 1
+        return (now - timedelta(days=days_back)).date()
+    return now.date()
+
 # --- SIDEBAR ---
 st.sidebar.header("📅 1. Date Select Karo")
-selected_date = st.sidebar.date_input("Report Date", value=datetime.now().date())
+selected_date = st.sidebar.date_input("Report Date", value=_default_report_date())
+
+# Auto-fetch once on first load when local folder is empty (e.g., fresh Streamlit Cloud deploy)
+_boot_ddmmyyyy = selected_date.strftime("%d%m%Y")
+_boot_has_any = any(
+    os.path.exists(os.path.join(DATA_DIR, fn))
+    for fn in (f"fao_participant_oi_{_boot_ddmmyyyy}.csv", f"MTO_{_boot_ddmmyyyy}.DAT", f"sec_bhavdata_full_{_boot_ddmmyyyy}.csv")
+)
+if not _boot_has_any and not st.session_state.get(f"boot_tried_{_boot_ddmmyyyy}"):
+    st.session_state[f"boot_tried_{_boot_ddmmyyyy}"] = True
+    with st.spinner(f"Fetching latest EOD data for {selected_date.strftime('%d-%b-%Y')}..."):
+        try:
+            download_nse_eod(selected_date)
+        except Exception:
+            pass
 
 if st.sidebar.button("🔄 Download & Load Data"):
     with st.spinner("NSE par thi badhi files download thai rahi che..."):
