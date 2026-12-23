@@ -669,11 +669,11 @@ elif active_page == "buysell":
             def highlight_rows(row):
                 action_val = str(row["Action"])
                 if action_val.startswith("⬆️ BUY"):
-                    return ["background-color: rgba(0, 180, 0, 0.25); color: #90EE90; font-weight: bold;" for _ in row]
+                    return ["background-color: rgba(34, 197, 94, 0.22); font-weight: bold;" for _ in row]
                 elif action_val.startswith("⬇️ SELL"):
-                    return ["background-color: rgba(220, 0, 0, 0.25); color: #FF7F7F; font-weight: bold;" for _ in row]
+                    return ["background-color: rgba(239, 68, 68, 0.20); font-weight: bold;" for _ in row]
                 elif action_val.startswith("⚡ HIGH OI"):
-                    return ["background-color: rgba(255, 193, 7, 0.20); color: #FFD700;" for _ in row]
+                    return ["background-color: rgba(245, 158, 11, 0.22); font-weight: bold;" for _ in row]
                 return ["" for _ in row]
 
             if not df_show.empty:
@@ -858,7 +858,7 @@ elif active_page == "live":
                 def _color_sector(val):
                     if pd.isna(val):
                         return ""
-                    return "color: #90EE90; font-weight: bold;" if val > 0 else ("color: #FF7F7F; font-weight: bold;" if val < 0 else "")
+                    return "color: #16A34A; font-weight: bold;" if val > 0 else ("color: #DC2626; font-weight: bold;" if val < 0 else "")
                 st.dataframe(
                     idx_info["sectors_df"].style.map(_color_sector, subset=["Change %"]).format({"Last": "{:,.2f}", "Change %": "{:+.2f}%"}),
                     width="stretch",
@@ -1067,7 +1067,7 @@ elif active_page == "intraday_buy":
                 def _style_buy(row):
                     g = str(row["Grade"])
                     if g.startswith("🔥"):
-                        return ["background-color: rgba(0, 180, 0, 0.25); color: #90EE90; font-weight: bold;" for _ in row]
+                        return ["background-color: rgba(34, 197, 94, 0.24); font-weight: bold;" for _ in row]
                     if g.startswith("✅"):
                         return ["background-color: rgba(0, 150, 0, 0.14);" for _ in row]
                     return ["" for _ in row]
@@ -1341,9 +1341,9 @@ elif active_page == "backtest":
             pf = float(row.get("Profit Factor", 0))
             wr = float(row.get("Win %", 0))
             if pf >= 1.3 and wr >= 50:
-                return ["background-color: rgba(0, 180, 0, 0.22); color: #90EE90;" for _ in row]
+                return ["background-color: rgba(34, 197, 94, 0.22);" for _ in row]
             if pf > 0 and pf < 1.0:
-                return ["background-color: rgba(220, 0, 0, 0.20); color: #FF7F7F;" for _ in row]
+                return ["background-color: rgba(239, 68, 68, 0.20);" for _ in row]
             return ["" for _ in row]
 
         st.markdown("#### 🧪 Backtest Summary (All vs RSI-Filtered vs Overbought/Oversold)")
