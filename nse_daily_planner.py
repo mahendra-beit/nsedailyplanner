@@ -374,7 +374,7 @@ elif active_page == "top_movers":
             if c in df_m.columns:
                 df_m[c] = pd.to_numeric(df_m[c], errors="coerce")
         df_m["Price % Chg"] = ((df_m["CLOSE_PRICE"] - df_m["PREV_CLOSE"]) / df_m["PREV_CLOSE"] * 100).round(2)
-        rng = (df_m["HIGH_PRICE"] - df_m["LOW_PRICE"]).replace(0, pd.NA)
+        rng = (df_m["HIGH_PRICE"] - df_m["LOW_PRICE"]).replace(0, float("nan"))
         df_m["Close Str %"] = (((df_m["CLOSE_PRICE"] - df_m["LOW_PRICE"]) / rng) * 100).clip(0, 100).round(1)
         df_m["Turnover Cr"] = (df_m["TURNOVER_LACS"] / 100.0).round(2)
 
@@ -994,7 +994,7 @@ elif active_page == "intraday_buy":
                 df_buy = df_buy[df_buy["Setup"].isin(["Long Build-up", "Short Covering"])]
 
             # Close Strength % = where close finished in day's High-Low range (100% = closed at high)
-            day_range = (df_buy["PDH"] - df_buy["PDL"]).replace(0, pd.NA)
+            day_range = (df_buy["PDH"] - df_buy["PDL"]).replace(0, float("nan"))
             df_buy["Close Str %"] = (((df_buy["Close"] - df_buy["PDL"]) / day_range) * 100).clip(0, 100).round(1)
             df_buy["Delivery %"] = df_buy["Delivery %"].fillna(0)
 

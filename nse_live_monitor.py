@@ -604,7 +604,7 @@ def build_buy_watchlist(
     elif setup_type == "short_covering":
         df = df[df["Setup"] == "Short Covering"].copy()
 
-    day_range = (df["PDH"] - df["PDL"]).replace(0, pd.NA)
+    day_range = (df["PDH"] - df["PDL"]).replace(0, float("nan"))
     df["Close Str %"] = (((df["Close"] - df["PDL"]) / day_range) * 100).clip(0, 100).round(1)
     df["Delivery %"] = df["Delivery %"].fillna(0)
     df = df[
@@ -905,7 +905,7 @@ def build_btst_stbt_eod(
     }).drop(columns=["SYMBOL"])
 
     df = df.dropna(subset=["OI % Chg", "Price % Chg", "Close", "Day High", "Day Low"]).copy()
-    rng = (df["Day High"] - df["Day Low"]).replace(0, pd.NA)
+    rng = (df["Day High"] - df["Day Low"]).replace(0, float("nan"))
     df["Close Str %"] = (((df["Close"] - df["Day Low"]) / rng) * 100).clip(0, 100).round(1)
     df["Delivery %"] = df["Delivery %"].fillna(0)
     df["VWAP (Avg)"] = df["VWAP (Avg)"].fillna(df["Close"])
