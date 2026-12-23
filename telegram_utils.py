@@ -21,22 +21,49 @@ def get_secret(key: str) -> str:
     return ""
 
 
-def send_telegram_message(text: str) -> str:
-    token = get_secret("TELEGRAM_BOT_TOKEN")
-    chat_id = get_secret("TELEGRAM_CHAT_ID")
-    if not token or not chat_id:
-        return "Telegram Token/Chat ID સેટ કરેલા નથી."
-    url = f"https://api.telegram.org/bot{token}/sendMessage"
+def _send_single(url: str, chat_id: str, text: str) -> tuple[bool, str]:
     payload = {"chat_id": chat_id, "text": text, "parse_mode": "Markdown"}
     try:
         r = requests.post(url, json=payload, timeout=10)
         if r.status_code == 200:
-            return "Telegram મેસેજ મોકલાઈ ગયો!"
+            return True, "OK"
         if r.status_code == 400 and "parse entities" in r.text.lower():
             r_plain = requests.post(url, json={"chat_id": chat_id, "text": text}, timeout=10)
             if r_plain.status_code == 200:
-                return "Telegram મેસેજ મોકલાઈ ગયો (plain text)!"
-            return f"Telegram ભૂલ: {r_plain.text}"
-        return f"Telegram ભૂલ: {r.text}"
+                return True, "OK (plain text)"
+            return False, r_plain.text
+        return False, r.text
     except Exception as e:
-        return f"Telegram કનેક્શન ભૂલ: {e}"
+        return False, str(e)
+
+
+def send_telegram_message(text: str) -> str:
+    token = get_secret("TELEGRAM_BOT_TOKEN")
+    primary_chat = get_secret("TELEGRAM_CHAT_ID")
+    extra_raw = get_secret("TELEGRAM_FORWARD_CHAT_IDS")
+    if not token or (not primary_chat and not extra_raw):
+        return "Telegram Token/Chat ID સેટ કરેલા નથી."
+
+    targets = []
+    if primary_chat:
+        targets.append(primary_chat)
+    for cid in extra_raw.split(","):
+        cid = cid.strip()
+        if cid and cid not in targets:
+            targets.append(cid)
+
+    url = f"https://api.telegram.org/bot{token}/sendMessage"
+    ok_list, err_list = [], []
+    for cid in targets:
+        ok, info = _send_single(url, cid, text)
+        if ok:
+            ok_list.append(cid)
+        else:
+            err_list.append(f"{cid}: {info}")
+
+    if ok_list and not err_list:
+        extra_note = f" ({len(ok_list)} chats)" if len(ok_list) > 1 else ""
+        return f"Telegram મેસેજ મોકલાઈ ગયો!{extra_note}"
+    if ok_list and err_list:
+        return f"Telegram મેસેજ મોકલાઈ ગયો! (partial; failed: {'; '.join(err_list)})"
+    return f"Telegram ભૂલ: {'; '.join(err_list)}"
