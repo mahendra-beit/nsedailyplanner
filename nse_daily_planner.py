@@ -40,7 +40,10 @@ from nse_backtester import (
 from telegram_utils import send_telegram_message
 
 st.set_page_config(page_title="NSE Daily 8 PM Planner", layout="wide")
-st.title("📊 NSE Daily 8 PM Pre-Market Planner & Buy/Sell Guide")
+st.markdown(
+    "<style>.block-container{padding-top:1.4rem;padding-bottom:1.5rem;}</style>",
+    unsafe_allow_html=True,
+)
 
 def _default_report_date():
     """Pick latest local EOD date if present; else previous trading day (avoids empty morning view)."""
@@ -219,25 +222,26 @@ def load_spurts_data():
 
 df_sp, sp_source = load_spurts_data()
 
-# --- SCALABLE AUTO-HIDE GROUPED NAVIGATION MENU ---
+# --- SLEEK 2-TIER PILL NAVIGATION ---
 MENU_GROUPS = {
     "📊 Market Overview": [
-        ("part_oi", "🏦 Participant Wise OI"),
-        ("part_vol", "📈 Participant Wise Volume"),
-        ("nifty_sp", "📊 NIFTY (Spurts in OI)"),
-        ("fo_sp", "🔥 F&O Stocks (Spurts in OI)"),
+        ("part_oi", "🏦 Participant OI"),
+        ("part_vol", "📈 Volume"),
+        ("nifty_sp", "📊 NIFTY OI"),
+        ("fo_sp", "🔥 F&O Spurts"),
+        ("top_movers", "🚀 Top Cash+F&O Movers"),
     ],
     "🎯 Trading Setups": [
-        ("buysell", "🎯 Top 5–10 Buy/Sell Guide"),
-        ("intraday_buy", "⚡ Intraday Buying Setup"),
-        ("btst", "🌙 BTST / STBT (3:15 PM)"),
-        ("swing", "🚀 Swing Screener (MTO %)"),
+        ("intraday_buy", "⚡ Intraday BUY"),
+        ("btst", "🌙 BTST / STBT"),
+        ("buysell", "🎯 Buy/Sell Guide"),
+        ("swing", "📦 Swing (MTO %)"),
     ],
     "📡 Live Market": [
-        ("live", "📡 Live Market Monitor"),
+        ("live", "📡 Live Monitor"),
     ],
-    "🧪 Research & History": [
-        ("backtest", "📈 Backtest & RSI Check"),
+    "🧪 Backtest & RSI": [
+        ("backtest", "📈 Backtest & RSI"),
     ],
 }
 
@@ -246,71 +250,53 @@ for _grp, _items in MENU_GROUPS.items():
     for _pid, _label in _items:
         PAGE_META[_pid] = (_grp, _label)
 
+if "active_group" not in st.session_state:
+    st.session_state["active_group"] = "🎯 Trading Setups"
 if "active_page" not in st.session_state:
-    st.session_state["active_page"] = "part_oi"
-if "prev_page" not in st.session_state:
-    st.session_state["prev_page"] = None
-if "menu_open" not in st.session_state:
-    st.session_state["menu_open"] = True
+    st.session_state["active_page"] = "intraday_buy"
 
-def _go_to_page(page_id: str):
-    if st.session_state["active_page"] != page_id:
-        st.session_state["prev_page"] = st.session_state["active_page"]
-        st.session_state["active_page"] = page_id
-    # Auto-hide menu immediately after selecting a feature
-    st.session_state["menu_open"] = False
-
-def _toggle_menu():
-    st.session_state["menu_open"] = not st.session_state["menu_open"]
-
-def _go_back():
-    if st.session_state.get("prev_page"):
-        cur = st.session_state["active_page"]
-        st.session_state["active_page"] = st.session_state["prev_page"]
-        st.session_state["prev_page"] = cur
-        st.session_state["menu_open"] = False
-    else:
-        st.session_state["menu_open"] = True
-
-cur_page = st.session_state["active_page"]
-cur_grp, cur_label = PAGE_META.get(cur_page, ("📊 Market Overview", "🏦 Participant Wise OI"))
-
-# Top compact toolbar: [☰ Menu / ← Hide] | Breadcrumb | [↩ Back]
-nav_c1, nav_c2, nav_c3 = st.columns([1.2, 5.6, 1.2])
-with nav_c1:
-    toggle_label = "✖ Hide Menu" if st.session_state["menu_open"] else "☰ Menu"
-    st.button(toggle_label, key="nav_toggle_btn", on_click=_toggle_menu, width="stretch")
-with nav_c2:
+# Compact single-line header + quick Back / Date badge
+hdr_l, hdr_r = st.columns([4.5, 1.5])
+with hdr_l:
+    st.markdown(f"### 📊 NSE Daily Planner &nbsp; <span style='font-size:0.85rem;opacity:0.65;'>Date: {selected_date.strftime('%d-%b-%Y')}</span>", unsafe_allow_html=True)
+with hdr_r:
+    _m_open, _m_txt = is_market_hours()
     st.markdown(
-        f"<div style='padding:6px 10px;border-radius:8px;background:rgba(255,255,255,0.04);"
-        f"border:1px solid rgba(255,255,255,0.09);font-size:0.95rem;'>"
-        f"<span style='opacity:0.7;'>{cur_grp}</span> &nbsp;›&nbsp; <b>{cur_label}</b>"
-        f"</div>",
+        f"<div style='text-align:right;padding-top:8px;font-size:0.82rem;'>"
+        f"{'🟢 <b>Market Open</b>' if _m_open else '⏸️ <b>Market Closed</b>'}</div>",
         unsafe_allow_html=True,
     )
-with nav_c3:
-    back_label = "↩ Back" if st.session_state.get("prev_page") else "☰ All Menus"
-    st.button(back_label, key="nav_back_btn", on_click=_go_back, width="stretch")
 
-# Collapsible grouped menu drawer (auto-hides on selection)
-if st.session_state["menu_open"]:
-    with st.container(border=True):
-        cols = st.columns(len(MENU_GROUPS))
-        for col, (grp_name, items) in zip(cols, MENU_GROUPS.items()):
-            with col:
-                st.markdown(f"**{grp_name}**")
-                for pid, label in items:
-                    is_active = (pid == cur_page)
-                    st.button(
-                        label,
-                        key=f"nav_item_{pid}",
-                        type="primary" if is_active else "secondary",
-                        on_click=_go_to_page,
-                        args=(pid,),
-                        width="stretch",
-                    )
+grp_names = list(MENU_GROUPS.keys())
+sel_grp = st.segmented_control(
+    "Section",
+    grp_names,
+    default=st.session_state["active_group"],
+    label_visibility="collapsed",
+    key="nav_grp_ctrl",
+)
+if sel_grp and sel_grp != st.session_state["active_group"]:
+    st.session_state["active_group"] = sel_grp
+    st.session_state["active_page"] = MENU_GROUPS[sel_grp][0][0]
 
-st.markdown("---")
+cur_items = MENU_GROUPS[st.session_state["active_group"]]
+if len(cur_items) > 1:
+    lbl_to_pid = {lbl: pid for pid, lbl in cur_items}
+    pid_to_lbl = {pid: lbl for pid, lbl in cur_items}
+    cur_lbl = pid_to_lbl.get(st.session_state["active_page"], cur_items[0][1])
+    sel_lbl = st.segmented_control(
+        "View",
+        list(lbl_to_pid.keys()),
+        default=cur_lbl,
+        label_visibility="collapsed",
+        key=f"nav_sub_{st.session_state['active_group']}",
+    )
+    if sel_lbl:
+        st.session_state["active_page"] = lbl_to_pid[sel_lbl]
+else:
+    st.session_state["active_page"] = cur_items[0][0]
+
+st.divider()
 active_page = st.session_state["active_page"]
 
 # --- TAB 1: Participant Wise OI ---
@@ -368,6 +354,48 @@ if active_page == "part_oi":
             st.dataframe(df_oi, width="stretch")
     else:
         st.info("Sidebar mathi 'Download & Load Data' button dabavo.")
+
+# --- TOP CASH + F&O MOVERS (CATCHES BOSCH, XEROX, ETC.) ---
+elif active_page == "top_movers":
+    st.subheader(f"🚀 Top Cash + F&O Movers ({selected_date.strftime('%d-%b-%Y')})")
+    st.caption("Scans ALL NSE EQ stocks (both F&O like BOSCHLTD and non-F&O cash stocks like XEROX) from sec_bhavdata_full.")
+    if os.path.exists(bhavdata_path):
+        mc1, mc2, mc3 = st.columns(3)
+        with mc1:
+            mv_dir = st.selectbox("Direction", ["🟢 Top Gainers", "🔴 Top Losers", "All Big Movers"], key="mv_dir")
+        with mc2:
+            mv_min_pct = st.number_input("Min |Price % Chg|", 1.0, 20.0, 4.0, 0.5, key="mv_min_pct")
+        with mc3:
+            mv_min_turn = st.number_input("Min Turnover (Cr ₹)", 0.0, 500.0, 10.0, 5.0, key="mv_min_turn")
+
+        df_m = pd.read_csv(bhavdata_path)
+        df_m.columns = df_m.columns.str.strip()
+        df_m["SYMBOL"] = df_m["SYMBOL"].astype(str).str.strip().str.upper()
+        df_m["SERIES"] = df_m["SERIES"].astype(str).str.strip().str.upper()
+        df_m = df_m[df_m["SERIES"] == "EQ"].copy()
+        for c in ("PREV_CLOSE", "HIGH_PRICE", "LOW_PRICE", "CLOSE_PRICE", "DELIV_PER", "TURNOVER_LACS"):
+            if c in df_m.columns:
+                df_m[c] = pd.to_numeric(df_m[c], errors="coerce")
+        df_m["Price % Chg"] = ((df_m["CLOSE_PRICE"] - df_m["PREV_CLOSE"]) / df_m["PREV_CLOSE"] * 100).round(2)
+        rng = (df_m["HIGH_PRICE"] - df_m["LOW_PRICE"]).replace(0, pd.NA)
+        df_m["Close Str %"] = (((df_m["CLOSE_PRICE"] - df_m["LOW_PRICE"]) / rng) * 100).clip(0, 100).round(1)
+        df_m["Turnover Cr"] = (df_m["TURNOVER_LACS"] / 100.0).round(2)
+
+        df_m = df_m[(df_m["Price % Chg"].abs() >= mv_min_pct) & (df_m["Turnover Cr"] >= mv_min_turn)].copy()
+        if mv_dir == "🟢 Top Gainers":
+            df_m = df_m[df_m["Price % Chg"] > 0].sort_values("Price % Chg", ascending=False)
+        elif mv_dir == "🔴 Top Losers":
+            df_m = df_m[df_m["Price % Chg"] < 0].sort_values("Price % Chg", ascending=True)
+        else:
+            df_m = df_m.reindex(df_m["Price % Chg"].abs().sort_values(ascending=False).index)
+
+        show_m = df_m[["SYMBOL", "CLOSE_PRICE", "Price % Chg", "Close Str %", "DELIV_PER", "Turnover Cr", "HIGH_PRICE", "LOW_PRICE"]].head(30).rename(columns={
+            "SYMBOL": "Symbol", "CLOSE_PRICE": "Close", "DELIV_PER": "Delivery %", "HIGH_PRICE": "PDH", "LOW_PRICE": "PDL"
+        })
+        st.metric("Matching Stocks", len(df_m))
+        st.dataframe(show_m, width="stretch", hide_index=True)
+    else:
+        st.info("sec_bhavdata_full nathi mali. Sidebar mathi 'Download & Load Data' dabavo.")
 
 # --- TAB 2: Swing Screener ---
 elif active_page == "swing":
