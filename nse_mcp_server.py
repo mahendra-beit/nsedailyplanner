@@ -259,6 +259,14 @@ def get_clean_fo_equity_plan(date_str: str, min_delivery_pct: float = 40.0, top_
 
     summary += f"\n✅ Excel માં સેવ થયું: `{EXCEL_LOG_PATH}`"
 
+    try:
+        from gsheets_sync import get_gsheet_status, sync_daily_plan_to_gsheet
+        if get_gsheet_status()["ready"]:
+            gs_msg = sync_daily_plan_to_gsheet(df_merged, date_label=date_str)
+            summary += f"\n📊 Google Sheet: {gs_msg}"
+    except Exception:
+        pass
+
     if send_telegram:
         tg_status = send_telegram_message(summary)
         summary += f"\n📲 Telegram: {tg_status}"

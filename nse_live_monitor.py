@@ -1154,6 +1154,18 @@ def run_cli_monitor(symbol: str = "NIFTY", poll_seconds: int = 120, send_telegra
                     if send_telegram:
                         from telegram_utils import send_telegram_message
                         print("Telegram (BTST/STBT):", send_telegram_message(bt_msg))
+                    try:
+                        from gsheets_sync import sync_btst_stbt_to_gsheet
+                        gs_res = sync_btst_stbt_to_gsheet(
+                            df_btst, df_stbt,
+                            date_label=now_dt.strftime("%Y-%m-%d"),
+                            mode_label=f"Live {meta.get('time', '15:15')}",
+                            vix=meta.get("vix"),
+                            nifty_chg=meta.get("nifty_chg"),
+                        )
+                        print("Google Sheet (BTST/STBT):", gs_res)
+                    except Exception as ge:
+                        print("Google Sheet skip/err:", ge)
                     state_bt[bt_key] = now_dt.strftime("%H:%M:%S")
                     save_alert_state(state_bt, now_dt)
 

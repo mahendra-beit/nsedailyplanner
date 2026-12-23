@@ -27,6 +27,11 @@ from nse_live_monitor import (
 def now_ist() -> datetime:
     return datetime.now(timezone(timedelta(hours=5, minutes=30))).replace(tzinfo=None)
 from fyers_fallback import get_fyers_status
+from gsheets_sync import (
+    get_gsheet_status,
+    sync_btst_stbt_to_gsheet,
+    sync_intraday_buy_to_gsheet,
+)
 from nse_backtester import (
     sync_nse_history,
     load_cached_panel,
@@ -106,6 +111,12 @@ with st.sidebar.expander("🔑 Fyers Fallback Status", expanded=False):
     st.write(f"**Today Token:** {'✅ Active (' + str(fy_st['token_method']) + ')' if fy_st['token_valid'] else '⏳ Not logged in'}")
     if not fy_st["token_valid"]:
         st.caption("Run `python fyers_fallback.py --login-browser` or fill `FYERS_CLIENT_ID` & `FYERS_PIN` in `.env` and run `--login-totp`.")
+
+with st.sidebar.expander("📊 Google Sheets Sync", expanded=False):
+    gs_st = get_gsheet_status()
+    st.write(f"**Sheet ID:** {'✅' if gs_st['sheet_id_set'] else '⏳ Not set'}")
+    st.write(f"**Service Account:** {'✅' if gs_st['credentials_set'] else '⏳ Not set'}")
+    st.write(f"**Status:** {'✅ Connected' if gs_st['ready'] else '⏳ Waiting for setup'}")
 
 # --- FILE PATHS ---
 ddmmyyyy = selected_date.strftime("%d%m%Y")
@@ -1057,9 +1068,9 @@ elif active_page == "intraday_buy":
                 )
                 st.caption("ℹ️ **`Prob %`** is a confluence-based estimate (`35%–82%`) from `Buy Score`, `Delivery %`, `Close Strength`, overextension penalty (`≥5%` move), and `NIFTY` day trend — not a guaranteed win rate.")
 
-                # TradingView watchlist string + CSV download + Telegram send button
+                # TradingView watchlist string + CSV download + Telegram + Google Sheet
                 tv_list = ",".join(f"NSE:{s}" for s in df_out["Symbol"].tolist())
-                dl_col, tg_col, tv_col = st.columns([1, 1, 2])
+                dl_col, tg_col, gs_col, tv_col = st.columns([1, 1, 1, 2])
                 with dl_col:
                     st.download_button(
                         "📥 Download BUY Setups (CSV)",
@@ -1075,6 +1086,13 @@ elif active_page == "intraday_buy":
                             st.success(f"✅ {tg_status}")
                         else:
                             st.error(tg_status)
+                with gs_col:
+                    if st.button("📊 Sync to Google Sheet", key="buy_sync_gs"):
+                        try:
+                            res_gs = sync_intraday_buy_to_gsheet(df_out, date_label=selected_date.strftime("%Y-%m-%d"))
+                            st.success(res_gs) if "Synced" in res_gs else st.warning(res_gs)
+                        except Exception as ge:
+                            st.error(f"Google Sheet error: {ge}")
                 with tv_col:
                     st.caption("TradingView Watchlist (click copy icon)")
                     st.code(tv_list, language=None)
@@ -1221,13 +1239,28 @@ elif active_page == "btst":
         else:
             st.info("No strong STBT setups matched (need ≤25% close near low, below VWAP/Avg, negative move).")
 
-    if st.button("📲 Send BTST / STBT Plan to Telegram", key="bt_send_tg"):
-        bt_msg = format_btst_stbt_telegram(df_btst, df_stbt, label=bt_label, vix=bt_vix, nifty_chg=bt_nchg)
-        res = send_telegram_message(bt_msg)
-        if "મોકલાઈ ગયો" in res:
-            st.success(f"✅ {res}")
-        else:
-            st.error(res)
+    b_tg_col, b_gs_col = st.columns(2)
+    with b_tg_col:
+        if st.button("📲 Send BTST / STBT Plan to Telegram", key="bt_send_tg"):
+            bt_msg = format_btst_stbt_telegram(df_btst, df_stbt, label=bt_label, vix=bt_vix, nifty_chg=bt_nchg)
+            res = send_telegram_message(bt_msg)
+            if "મોકલાઈ ગયો" in res:
+                st.success(f"✅ {res}")
+            else:
+                st.error(res)
+    with b_gs_col:
+        if st.button("📊 Sync BTST / STBT to Google Sheet", key="bt_sync_gs"):
+            try:
+                res_gs = sync_btst_stbt_to_gsheet(
+                    df_btst, df_stbt,
+                    date_label=selected_date.strftime("%Y-%m-%d"),
+                    mode_label=bt_label,
+                    vix=bt_vix,
+                    nifty_chg=bt_nchg,
+                )
+                st.success(res_gs) if "Synced" in res_gs else st.warning(res_gs)
+            except Exception as ge:
+                st.error(f"Google Sheet error: {ge}")
 
     with st.expander("📘 Option Buying vs Selling & BTST/STBT Risk Rules", expanded=True):
         st.markdown(

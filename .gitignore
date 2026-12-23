@@ -1,6 +1,8 @@
 .env
 fyers_token.json
 .fyers_cooldown.json
+google_service_account.json
+*.session*
 nse_data/
 BK/
 .vscode/

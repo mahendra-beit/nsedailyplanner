@@ -91,6 +91,12 @@ def run_daily_job(date_arg: str | None = None, send_telegram: bool = True):
             else:
                 df_buy, src_date = build_buy_watchlist(date_str=date_str, top_n=5)
                 if not df_buy.empty and src_date:
+                    try:
+                        from gsheets_sync import get_gsheet_status, sync_intraday_buy_to_gsheet
+                        if get_gsheet_status()["ready"]:
+                            print("📊 Google Sheet (BUY):", sync_intraday_buy_to_gsheet(df_buy, date_label=src_date))
+                    except Exception as ge:
+                        print("⚠️ Google Sheet (BUY) skip/err:", ge)
                     msg = format_buy_setups_telegram(df_buy, src_date, max_loss_rs=1000.0)
                     tg_status = send_telegram_message(msg)
                     print(f"📲 Intraday BUY Setups Telegram: {tg_status}")
