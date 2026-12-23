@@ -1,11 +1,13 @@
+import importlib
 import streamlit as st
 import pandas as pd
 import os
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from nse_downloader import download_nse_eod, DATA_DIR, get_nse_session
+import nse_live_monitor as _nlm
+importlib.reload(_nlm)
 from nse_live_monitor import (
     INDEX_DISPLAY_MAP,
-    now_ist,
     is_market_hours,
     fetch_indices_and_vix_with_fallback,
     fetch_option_chain_with_fallback,
@@ -21,6 +23,9 @@ from nse_live_monitor import (
     build_btst_stbt_live,
     format_btst_stbt_telegram,
 )
+
+def now_ist() -> datetime:
+    return datetime.now(timezone(timedelta(hours=5, minutes=30))).replace(tzinfo=None)
 from fyers_fallback import get_fyers_status
 from nse_backtester import (
     sync_nse_history,
