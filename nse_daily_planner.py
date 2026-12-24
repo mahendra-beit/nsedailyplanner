@@ -819,18 +819,124 @@ elif active_page == "live":
             st.markdown("#### 🟢 Top 3 Support (Highest PE OI)")
             st.dataframe(oc["top_support"], width="stretch", hide_index=True)
 
-        # ATM Option Chain Battleground (±8 strikes)
-        st.markdown(f"#### ⚔️ ATM Option Chain Battleground (±8 strikes around `{oc['atm_strike']}`)")
+        # --- SENSIBULL-STYLE OI CHANGE & TOTAL OI BAR CHARTS (±5 or ±8 strikes around ATM) ---
+        import altair as alt
+
+        st.markdown(f"#### 📊 Call vs Put OI Change Bar Chart (Around ATM `{oc['atm_strike']}`)")
+        oc_b1, oc_b2 = st.columns([1.5, 2.5])
+        with oc_b1:
+            strike_span = st.radio("Strikes Around ATM", ["±5 Strikes", "±8 Strikes"], horizontal=True, index=1, key="oc_bar_span")
+        with oc_b2:
+            bar_mode = st.radio("Bar View", ["Both (OI Change + Total OI)", "OI Change Only", "Total OI Only"], horizontal=True, index=0, key="oc_bar_mode")
+
+        n_span = 5 if "5" in strike_span else 8
+        df_src_oc = oc.get("df_all", oc["df_atm"]).sort_values("Strike").reset_index(drop=True)
+        if oc.get("atm_strike") is not None and not df_src_oc.empty:
+            c_idx = (df_src_oc["Strike"] - oc["atm_strike"]).abs().idxmin()
+            df_slice = df_src_oc.iloc[max(0, c_idx - n_span):min(len(df_src_oc), c_idx + n_span + 1)].copy()
+        else:
+            df_slice = oc["df_atm"].copy()
+
+        df_slice["Strike_Label"] = df_slice["Strike"].astype(int).astype(str)
+        strike_order = df_slice["Strike_Label"].tolist()
+        atm_lbl = str(int(oc["atm_strike"])) if oc.get("atm_strike") is not None else None
+
+        def _make_oi_bar_chart(df_in: pd.DataFrame, pe_col: str, ce_col: str, title: str, y_title: str):
+            melted = pd.concat([
+                pd.DataFrame({
+                    "Strike": df_in["Strike_Label"],
+                    "Type": "Put (PE)",
+                    "Value": df_in[pe_col],
+                    "PE Chg OI": df_in["PE Chg OI"],
+                    "CE Chg OI": df_in["CE Chg OI"],
+                    "PE OI": df_in["PE OI"],
+                    "CE OI": df_in["CE OI"],
+                }),
+                pd.DataFrame({
+                    "Strike": df_in["Strike_Label"],
+                    "Type": "Call (CE)",
+                    "Value": df_in[ce_col],
+                    "PE Chg OI": df_in["PE Chg OI"],
+                    "CE Chg OI": df_in["CE Chg OI"],
+                    "PE OI": df_in["PE OI"],
+                    "CE OI": df_in["CE OI"],
+                }),
+            ], ignore_index=True)
+
+            color_scale = alt.Scale(domain=["Put (PE)", "Call (CE)"], range=["#22C55E", "#EF4444"])
+            bars = (
+                alt.Chart(melted)
+                .mark_bar(cornerRadiusTopLeft=2, cornerRadiusTopRight=2)
+                .encode(
+                    x=alt.X("Strike:N", sort=strike_order, title="Strike", axis=alt.Axis(labelAngle=-35)),
+                    xOffset=alt.XOffset("Type:N", sort=["Put (PE)", "Call (CE)"]),
+                    y=alt.Y("Value:Q", title=y_title, axis=alt.Axis(format="~s")),
+                    color=alt.Color("Type:N", scale=color_scale, legend=alt.Legend(orient="top", title=None)),
+                    tooltip=[
+                        alt.Tooltip("Strike:N"),
+                        alt.Tooltip("Type:N"),
+                        alt.Tooltip("Value:Q", format=",.0f", title=y_title),
+                        alt.Tooltip("PE Chg OI:Q", format="+,.0f"),
+                        alt.Tooltip("CE Chg OI:Q", format="+,.0f"),
+                        alt.Tooltip("PE OI:Q", format=",.0f"),
+                        alt.Tooltip("CE OI:Q", format=",.0f"),
+                    ],
+                )
+            )
+            zero_line = alt.Chart(pd.DataFrame({"y": [0]})).mark_rule(strokeDash=[3, 3], opacity=0.5).encode(y="y:Q")
+            layers = [bars, zero_line]
+            if atm_lbl and atm_lbl in strike_order:
+                atm_rule = alt.Chart(pd.DataFrame({"Strike": [atm_lbl]})).mark_rule(
+                    strokeDash=[5, 4], strokeWidth=1.5, color="#3B82F6"
+                ).encode(x=alt.X("Strike:N", sort=strike_order))
+                layers.append(atm_rule)
+            return alt.layer(*layers).properties(title=title, height=300)
+
+        if bar_mode == "Both (OI Change + Total OI)":
+            ch_l, ch_r = st.columns(2)
+            with ch_l:
+                st.altair_chart(
+                    _make_oi_bar_chart(df_slice, "PE Chg OI", "CE Chg OI", f"Intraday OI Change ({strike_span})", "OI Change"),
+                    width="stretch",
+                )
+            with ch_r:
+                st.altair_chart(
+                    _make_oi_bar_chart(df_slice, "PE OI", "CE OI", f"Total Open Interest ({strike_span})", "Total OI"),
+                    width="stretch",
+                )
+        elif bar_mode == "OI Change Only":
+            st.altair_chart(
+                _make_oi_bar_chart(df_slice, "PE Chg OI", "CE Chg OI", f"Intraday OI Change ({strike_span})", "OI Change"),
+                width="stretch",
+            )
+        else:
+            st.altair_chart(
+                _make_oi_bar_chart(df_slice, "PE OI", "CE OI", f"Total Open Interest ({strike_span})", "Total OI"),
+                width="stretch",
+            )
+
+        # Quick OI Change summary strip (matching Sensibull bottom bar)
+        slice_ce_chg = int(df_slice["CE Chg OI"].sum())
+        slice_pe_chg = int(df_slice["PE Chg OI"].sum())
+        net_slice = slice_pe_chg - slice_ce_chg
+        s1, s2, s3, s4 = st.columns(4)
+        s1.metric(f"Call OI Chg ({strike_span})", f"{slice_ce_chg:+,}")
+        s2.metric(f"Put OI Chg ({strike_span})", f"{slice_pe_chg:+,}")
+        s3.metric("Net (Put - Call)", f"{net_slice:+,}", delta="Bullish" if net_slice > 0 else "Bearish")
+        s4.metric(f"Total Market Chg (PE vs CE)", f"{oc['total_pe_chg']:+,} vs {oc['total_ce_chg']:+,}")
+
+        # ATM Option Chain Battleground (±5 / ±8 strikes)
+        st.markdown(f"#### ⚔️ ATM Option Chain Battleground ({strike_span} around `{oc['atm_strike']}`)")
         def _highlight_oc(row):
             z = str(row.get("Zone Hint", ""))
             if z.startswith("🟢"):
-                return ["background-color: rgba(0, 180, 0, 0.18);" for _ in row]
+                return ["background-color: rgba(34, 197, 94, 0.18);" for _ in row]
             if z.startswith("🔴"):
-                return ["background-color: rgba(220, 0, 0, 0.18);" for _ in row]
+                return ["background-color: rgba(239, 68, 68, 0.18);" for _ in row]
             return ["" for _ in row]
 
         st.dataframe(
-            oc["df_atm"].style.apply(_highlight_oc, axis=1).format({
+            df_slice.style.apply(_highlight_oc, axis=1).format({
                 "CE OI": "{:,.0f}",
                 "CE Chg OI": "{:+,.0f}",
                 "CE LTP": "{:.2f}",
