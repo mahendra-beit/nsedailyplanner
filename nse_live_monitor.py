@@ -1158,7 +1158,7 @@ def run_cli_monitor(symbol: str = "NIFTY", poll_seconds: int = 120, send_telegra
                         from gsheets_sync import sync_btst_stbt_to_gsheet
                         gs_res = sync_btst_stbt_to_gsheet(
                             df_btst, df_stbt,
-                            date_label=now_dt.strftime("%Y-%m-%d"),
+                            date_label=now_dt.strftime("%d-%m-%Y"),
                             mode_label=f"Live {meta.get('time', '15:15')}",
                             vix=meta.get("vix"),
                             nifty_chg=meta.get("nifty_chg"),

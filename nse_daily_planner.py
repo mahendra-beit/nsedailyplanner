@@ -1114,7 +1114,7 @@ elif active_page == "intraday_buy":
                 with gs_col:
                     if st.button("📊 Sync to Google Sheet", key="buy_sync_gs"):
                         try:
-                            res_gs = sync_intraday_buy_to_gsheet(df_out, date_label=selected_date.strftime("%Y-%m-%d"))
+                            res_gs = sync_intraday_buy_to_gsheet(df_out, date_label=selected_date.strftime("%d-%m-%Y"))
                             if "Synced" in res_gs:
                                 st.success(res_gs)
                             else:
@@ -1281,7 +1281,7 @@ elif active_page == "btst":
             try:
                 res_gs = sync_btst_stbt_to_gsheet(
                     df_btst, df_stbt,
-                    date_label=selected_date.strftime("%Y-%m-%d"),
+                    date_label=selected_date.strftime("%d-%m-%Y"),
                     mode_label=bt_label,
                     vix=bt_vix,
                     nifty_chg=bt_nchg,

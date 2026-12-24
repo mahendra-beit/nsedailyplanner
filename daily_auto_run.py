@@ -74,7 +74,7 @@ def run_daily_job(date_arg: str | None = None, send_telegram: bool = True):
     print(result)
 
     # Next-session Intraday BUY + BTST/STBT Google Sheet sync (always runs if configured)
-    iso_date = data_date.strftime("%Y-%m-%d")
+    iso_date = data_date.strftime("%d-%m-%Y")
     try:
         from nse_live_monitor import (
             build_buy_watchlist,

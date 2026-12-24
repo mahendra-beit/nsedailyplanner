@@ -22,6 +22,17 @@ def _extract_sheet_id(raw: str) -> str:
     return m.group(1) if m else text
 
 
+def format_dd_mm_yyyy(raw_date: str) -> str:
+    """Normalize YYYY-MM-DD, DDMMYYYY, or DD-MM-YYYY into consistent DD-MM-YYYY."""
+    text = str(raw_date or "").strip()
+    for fmt in ("%d-%m-%Y", "%Y-%m-%d", "%d%m%Y", "%Y/%m/%d", "%d/%m/%Y"):
+        try:
+            return datetime.strptime(text, fmt).strftime("%d-%m-%Y")
+        except ValueError:
+            continue
+    return text
+
+
 def _load_sa_credentials():
     from google.oauth2.service_account import Credentials
 
@@ -126,6 +137,7 @@ def sync_btst_stbt_to_gsheet(
     if not st_info["ready"]:
         return "Google Sheet not configured yet."
 
+    date_label = format_dd_mm_yyyy(date_label)
     now_t = datetime.now(IST).strftime("%H:%M:%S")
     headers = [
         "Date", "Time", "Mode", "Side", "Prob %", "Symbol", "Setup",
@@ -168,6 +180,8 @@ def sync_intraday_buy_to_gsheet(df_buy: pd.DataFrame, date_label: str) -> str:
     if df_buy is None or df_buy.empty:
         return "No Intraday BUY setups to sync."
 
+    date_label = format_dd_mm_yyyy(date_label)
+
     headers = [
         "Date", "Grade", "Prob %", "Buy Score", "Symbol", "Setup",
         "OI % Chg", "Price % Chg", "Close", "Close Str %", "Delivery %",
@@ -204,6 +218,8 @@ def sync_daily_plan_to_gsheet(df_plan: pd.DataFrame, date_label: str) -> str:
         return "Google Sheet not configured yet."
     if df_plan is None or df_plan.empty:
         return "No Daily Plan rows to sync."
+
+    date_label = format_dd_mm_yyyy(date_label)
 
     headers = ["Date", "Action", "Symbol", "OI % Chg", "Price % Chg", "Close", "PDH", "PDL", "Delivery %", "Qty Traded", "Volume"]
     sym_col = "symbol" if "symbol" in df_plan.columns else "Symbol"
