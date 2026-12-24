@@ -240,3 +240,40 @@ def sync_daily_plan_to_gsheet(df_plan: pd.DataFrame, date_label: str) -> str:
             int(r["volume"]) if "volume" in r and pd.notna(r["volume"]) else "",
         ])
     return _upsert_rows("Daily_Equity_Plan", headers, rows, key_cols=(0, 2))
+
+
+def sync_paper_trades_to_gsheet(df_trades: pd.DataFrame, df_report: pd.DataFrame | None = None) -> str:
+    """Sync full Paper Trades ledger and General Report summary to Google Sheets."""
+    st_info = get_gsheet_status()
+    if not st_info["ready"]:
+        return "Google Sheet not configured yet."
+    if df_trades is None or df_trades.empty:
+        return "No paper trades to sync."
+
+    sh = _open_spreadsheet()
+    # 1. Replace Paper_Trades_Log cleanly so status/exit/SL/comment updates stay in sync
+    try:
+        ws_log = sh.worksheet("Paper_Trades_Log")
+    except Exception:
+        ws_log = sh.add_worksheet(title="Paper_Trades_Log", rows=1000, cols=22)
+
+    headers = list(df_trades.columns)
+    values = [headers]
+    for _, r in df_trades.iterrows():
+        values.append(["" if v is None or pd.isna(v) else v for v in r.tolist()])
+    ws_log.clear()
+    ws_log.update("A1", values, value_input_option="USER_ENTERED")
+
+    # 2. Update Paper_Trade_Report summary tab
+    if df_report is not None and not df_report.empty:
+        try:
+            ws_rep = sh.worksheet("Paper_Trade_Report")
+        except Exception:
+            ws_rep = sh.add_worksheet(title="Paper_Trade_Report", rows=50, cols=15)
+        rep_vals = [list(df_report.columns)]
+        for _, r in df_report.iterrows():
+            rep_vals.append(["" if v is None or pd.isna(v) else v for v in r.tolist()])
+        ws_rep.clear()
+        ws_rep.update("A1", rep_vals, value_input_option="USER_ENTERED")
+
+    return f"Synced {len(df_trades)} paper trade(s) & General Report to Google Sheet."

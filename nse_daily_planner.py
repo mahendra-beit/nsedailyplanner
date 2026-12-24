@@ -31,6 +31,15 @@ from gsheets_sync import (
     get_gsheet_status,
     sync_btst_stbt_to_gsheet,
     sync_intraday_buy_to_gsheet,
+    sync_paper_trades_to_gsheet,
+)
+from paper_trader import (
+    auto_log_paper_trades,
+    evaluate_paper_trades,
+    build_general_report,
+    load_paper_trades,
+    save_paper_trades,
+    format_general_report_telegram,
 )
 from nse_backtester import (
     sync_nse_history,
@@ -241,6 +250,7 @@ MENU_GROUPS = {
         ("btst", "🌙 BTST / STBT"),
         ("buysell", "🎯 Buy/Sell Guide"),
         ("swing", "📦 Swing (MTO %)"),
+        ("paper_trades", "📝 Paper Trade & Report"),
     ],
     "📡 Live Market": [
         ("live", "📡 Live Monitor"),
@@ -1516,3 +1526,126 @@ elif active_page == "backtest":
                     st.dataframe(bt_res["buy_trades"].head(50), width="stretch", hide_index=True)
                 else:
                     st.info("No intraday BUY trades in window.")
+
+# --- PAPER TRADE & GENERAL REPORT ---
+elif active_page == "paper_trades":
+    st.subheader("📝 Automated Paper Trading & General Report (BTST/STBT • Intraday • Positional)")
+    st.caption("Automatically logs trade suggestions across BTST/STBT, Intraday BUY, and Positional (Swing) setups with SL, Targets, Trade Time, and Comments, and tracks P&L.")
+
+    c_ctrl1, c_ctrl2, c_ctrl3, c_ctrl4 = st.columns([2, 1.5, 1.5, 2])
+    pt_cats = c_ctrl1.multiselect(
+        "Auto-Log Categories",
+        ["BTST/STBT", "Intraday", "Positional"],
+        default=["BTST/STBT", "Intraday", "Positional"],
+        key="pt_cats",
+    )
+    pt_top_n = c_ctrl2.number_input("Top N per Category", min_value=1, max_value=15, value=5, step=1, key="pt_topn")
+    pt_live_eval = c_ctrl3.checkbox("Use Live Quotes", value=False, key="pt_live_eval")
+    pt_note = c_ctrl4.text_input("Optional Trade Comment", placeholder="e.g. Nifty bullish day", key="pt_note")
+
+    # Auto-log & evaluate once per selected_date automatically
+    auto_key = f"pt_auto_{ddmmyyyy}"
+    if not st.session_state.get(auto_key):
+        st.session_state[auto_key] = True
+        try:
+            auto_log_paper_trades(date_str=ddmmyyyy, categories=tuple(pt_cats or ("BTST/STBT", "Intraday", "Positional")), top_n=int(pt_top_n), custom_comment=pt_note)
+            evaluate_paper_trades(use_live_quotes=False)
+        except Exception:
+            pass
+
+    if st.button("🔄 Auto-Log Setups & Evaluate P&L Now", type="primary", key="pt_run_btn"):
+        with st.spinner("Logging new setups & evaluating open trades..."):
+            _, added_cnt = auto_log_paper_trades(
+                date_str=ddmmyyyy,
+                categories=tuple(pt_cats or ("BTST/STBT", "Intraday", "Positional")),
+                top_n=int(pt_top_n),
+                custom_comment=pt_note,
+            )
+            _, eval_cnt = evaluate_paper_trades(use_live_quotes=pt_live_eval)
+        st.success(f"Auto-logged {added_cnt} new trade(s) and updated {eval_cnt} closed trade(s).")
+
+    df_pt = load_paper_trades()
+    df_rep = build_general_report(df_pt)
+
+    if not df_rep.empty:
+        ov = df_rep.iloc[0]
+        k1, k2, k3, k4, k5 = st.columns(5)
+        k1.metric("Total Trades", int(ov["Total Trades"]), f"{int(ov['Open'])} Open / {int(ov['Closed'])} Closed")
+        k2.metric("Win Rate", f"{ov['Win Rate %']}%", f"{int(ov['Wins'])}W / {int(ov['Losses'])}L")
+        k3.metric("Total P&L", f"₹{ov['Total P&L (Rs)']:+,.2f}", f"Avg {ov['Avg Return %']:+.2f}%")
+        k4.metric("Profit Factor", f"{ov['Profit Factor']}")
+        k5.metric("Best Trade", str(ov["Best Trade"]), f"Worst: {ov['Worst Trade']}")
+
+        st.markdown("### 📊 General Report (By Strategy)")
+        st.dataframe(
+            df_rep.style.format({
+                "Win Rate %": "{:.1f}%",
+                "Total P&L (Rs)": "{:+,.2f}",
+                "Avg Return %": "{:+.2f}%",
+                "Profit Factor": "{:.2f}",
+            }, na_rep="-"),
+            width="stretch",
+            hide_index=True,
+        )
+    else:
+        st.info("No paper trades logged yet. Make sure EOD data is loaded for the selected date and click 'Auto-Log Setups & Evaluate P&L Now'.")
+
+    if not df_pt.empty:
+        st.markdown("### 📋 Paper Trade Ledger (Editable SL / Target / Comment)")
+        f1, f2 = st.columns(2)
+        cat_filter = f1.multiselect("Filter Category", ["BTST/STBT", "Intraday", "Positional"], default=["BTST/STBT", "Intraday", "Positional"], key="pt_f_cat")
+        stat_filter = f2.multiselect("Filter Status", sorted(df_pt["Status"].unique().tolist()), default=sorted(df_pt["Status"].unique().tolist()), key="pt_f_stat")
+
+        view_df = df_pt[df_pt["Category"].isin(cat_filter) & df_pt["Status"].isin(stat_filter)].copy()
+        edited_df = st.data_editor(
+            view_df,
+            width="stretch",
+            hide_index=True,
+            disabled=["Trade ID", "Signal Date", "Entry Time", "Category", "Side", "Symbol", "Setup", "Prob %", "Entry Price", "Qty", "P&L (Rs)", "P&L (%)"],
+            key="pt_editor",
+        )
+
+        b_save, b_rep_csv, b_log_csv, b_tg, b_gs = st.columns(5)
+        if b_save.button("💾 Save Edits / Comments", key="pt_save_edits"):
+            full_df = load_paper_trades()
+            edited_map = edited_df.set_index("Trade ID")
+            for idx, r in full_df.iterrows():
+                tid = r["Trade ID"]
+                if tid in edited_map.index:
+                    er = edited_map.loc[tid]
+                    for col in ("SL", "Target 1", "Target 2", "Status", "Exit Date", "Exit Time", "Exit Price", "Comment"):
+                        full_df.at[idx, col] = er[col]
+                    entry = float(full_df.at[idx, "Entry Price"]) if pd.notna(full_df.at[idx, "Entry Price"]) else 0.0
+                    exit_p = float(full_df.at[idx, "Exit Price"]) if pd.notna(full_df.at[idx, "Exit Price"]) else entry
+                    qty = float(full_df.at[idx, "Qty"]) if pd.notna(full_df.at[idx, "Qty"]) else 1.0
+                    is_short = str(full_df.at[idx, "Side"]).upper() in ("SELL", "STBT")
+                    if entry > 0:
+                        pnl_pct = ((entry - exit_p) / entry * 100.0) if is_short else ((exit_p - entry) / entry * 100.0)
+                        pnl_rs = ((entry - exit_p) * qty) if is_short else ((exit_p - entry) * qty)
+                        full_df.at[idx, "P&L (Rs)"] = round(pnl_rs, 2)
+                        full_df.at[idx, "P&L (%)"] = round(pnl_pct, 2)
+            save_paper_trades(full_df)
+            st.success("Saved SL / Target / Comment updates!")
+            st.rerun()
+
+        b_rep_csv.download_button(
+            "📥 General Report (CSV)",
+            df_rep.to_csv(index=False).encode("utf-8"),
+            f"Paper_General_Report_{ddmmyyyy}.csv",
+            "text/csv",
+            key="pt_dl_rep",
+        )
+        b_log_csv.download_button(
+            "📥 All Trades (CSV)",
+            df_pt.to_csv(index=False).encode("utf-8"),
+            f"Paper_Trades_Ledger_{ddmmyyyy}.csv",
+            "text/csv",
+            key="pt_dl_log",
+        )
+        if b_tg.button("📱 Send Report to Telegram", key="pt_tg_btn"):
+            msg = format_general_report_telegram(df_pt, df_rep)
+            res = send_telegram_message(msg)
+            st.success(res) if "મોકલાઈ" in res else st.error(res)
+        if b_gs.button("📊 Sync to Google Sheet", key="pt_gs_btn"):
+            res = sync_paper_trades_to_gsheet(df_pt, df_rep)
+            st.success(res) if "Synced" in res else st.warning(res)

@@ -88,7 +88,9 @@ def run_daily_job(date_arg: str | None = None, send_telegram: bool = True):
             get_gsheet_status,
             sync_intraday_buy_to_gsheet,
             sync_btst_stbt_to_gsheet,
+            sync_paper_trades_to_gsheet,
         )
+        from paper_trader import auto_log_paper_trades, evaluate_paper_trades, build_general_report
         from telegram_utils import send_telegram_message
 
         gs_ready = get_gsheet_status()["ready"]
@@ -123,6 +125,12 @@ def run_daily_job(date_arg: str | None = None, send_telegram: bool = True):
                 if "મોકલાઈ ગયો" in tg_status:
                     state[eod_key] = datetime.now().strftime("%H:%M:%S")
                     save_alert_state(state)
+        # Auto Paper Trade log + evaluation (BTST/STBT, Intraday, Positional)
+        df_pt, pt_added = auto_log_paper_trades(date_str=date_str, top_n=5)
+        df_pt, pt_eval = evaluate_paper_trades(use_live_quotes=False)
+        print(f"📝 Paper Trades: +{pt_added} new, {pt_eval} closed (total {len(df_pt)})")
+        if gs_ready and not df_pt.empty:
+            print("📊 Google Sheet (Paper Trades):", sync_paper_trades_to_gsheet(df_pt, build_general_report(df_pt)))
     except Exception as e:
         print(f"⚠️ Intraday BUY / BTST sync error: {e}")
 
