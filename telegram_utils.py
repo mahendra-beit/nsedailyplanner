@@ -7,7 +7,7 @@ load_dotenv(os.path.join(BASE_DIR, ".env"))
 
 
 def get_secret(key: str) -> str:
-    """Read secret from environment/.env, falling back to Streamlit Cloud st.secrets."""
+    """Read secret from environment/.env, falling back to Streamlit Cloud st.secrets (top-level or nested sections)."""
     val = os.getenv(key, "").strip()
     if val:
         return val
@@ -16,6 +16,15 @@ def get_secret(key: str) -> str:
         sv = st.secrets.get(key, "")
         if sv:
             return str(sv).strip()
+        # Fallback: if user placed keys under a TOML [section] (e.g. [telegram] or after [gcp_service_account])
+        key_lower = key.lower()
+        for k, v in st.secrets.items():
+            if str(k).lower() == key_lower and v:
+                return str(v).strip()
+            if hasattr(v, "items"):
+                for sk, sv2 in v.items():
+                    if str(sk).lower() == key_lower and sv2:
+                        return str(sv2).strip()
     except Exception:
         pass
     return ""
