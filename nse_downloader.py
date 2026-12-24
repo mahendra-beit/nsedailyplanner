@@ -1,4 +1,6 @@
+import io
 import os
+import zipfile
 import requests
 import pandas as pd
 from datetime import datetime
@@ -51,11 +53,55 @@ def _parse_api_date(raw_date):
             continue
     return None
 
+def _build_spurts_from_fo_bhavcopy(session, ddmmyyyy):
+    """Build Spurts-in-OI-auto-{ddmmyyyy}.csv from official NSE F&O BhavCopy archive."""
+    try:
+        yyyymmdd = datetime.strptime(ddmmyyyy, "%d%m%Y").strftime("%Y%m%d")
+    except ValueError:
+        return False
+    url = f"https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_{yyyymmdd}_F_0000.csv.zip"
+    try:
+        resp = session.get(url, timeout=25)
+        if resp.status_code != 200 or not resp.content:
+            return False
+        with zipfile.ZipFile(io.BytesIO(resp.content)) as zf:
+            df = pd.read_csv(
+                zf.open(zf.namelist()[0]),
+                usecols=["TckrSymb", "OpnIntrst", "ChngInOpnIntrst", "TtlTradgVol", "TtlTrfVal", "UndrlygPric"],
+            )
+        for col in ("OpnIntrst", "ChngInOpnIntrst", "TtlTradgVol", "TtlTrfVal", "UndrlygPric"):
+            df[col] = pd.to_numeric(df[col], errors="coerce").fillna(0)
+        df["TckrSymb"] = df["TckrSymb"].astype(str).str.strip().str.upper()
+        agg = df.groupby("TckrSymb", as_index=False).agg(
+            latestOI=("OpnIntrst", "sum"),
+            changeInOI=("ChngInOpnIntrst", "sum"),
+            volume=("TtlTradgVol", "sum"),
+            total=("TtlTrfVal", "sum"),
+            underlyingValue=("UndrlygPric", "max"),
+        )
+        agg = agg.rename(columns={"TckrSymb": "symbol"})
+        agg["prevOI"] = agg["latestOI"] - agg["changeInOI"]
+        agg["avgInOI"] = ((agg["changeInOI"] / agg["prevOI"].replace(0, float("nan"))) * 100.0).fillna(0).round(2)
+        agg["futValue"] = 0
+        agg["optValue"] = 0
+        agg["premValue"] = 0
+        agg = agg[
+            ["symbol", "latestOI", "prevOI", "changeInOI", "avgInOI", "volume", "futValue", "optValue", "total", "premValue", "underlyingValue"]
+        ].sort_values("avgInOI", key=lambda s: s.abs(), ascending=False)
+        save_path = os.path.join(DATA_DIR, f"Spurts-in-OI-auto-{ddmmyyyy}.csv")
+        agg.to_csv(save_path, index=False)
+        print(f"✅ Built Spurts in OI from F&O BhavCopy: {save_path} ({len(agg)} symbols)")
+        return True
+    except Exception as e:
+        print(f"⚠️ F&O BhavCopy Spurts fallback error: {e}")
+        return False
+
 def download_spurts_in_oi(session, ddmmyyyy):
     api_urls = [
         "https://www.nseindia.com/api/live-analysis-oi-spurts-underlyings",
         "https://www.nseindia.com/api/live-analysis-oi-spurts-contracts"
     ]
+    date_mismatch = False
     for api_url in api_urls:
         try:
             resp = session.get(api_url, timeout=15)
@@ -69,9 +115,10 @@ def download_spurts_in_oi(session, ddmmyyyy):
                         if api_ddmmyyyy != ddmmyyyy:
                             print(
                                 f"⚠️ Spurts in OI API returned live data for {api_dt.strftime('%d-%b-%Y')} "
-                                f"({api_ddmmyyyy}), not requested date {ddmmyyyy}. Skipping overwrite to avoid date mismatch."
+                                f"({api_ddmmyyyy}), not requested date {ddmmyyyy}. Trying F&O BhavCopy archive..."
                             )
-                            return False
+                            date_mismatch = True
+                            break
                     df = pd.DataFrame(data)
                     save_path = os.path.join(DATA_DIR, f"Spurts-in-OI-auto-{ddmmyyyy}.csv")
                     df.to_csv(save_path, index=False)
@@ -79,7 +126,10 @@ def download_spurts_in_oi(session, ddmmyyyy):
                     return True
         except Exception as e:
             print(f"⚠️ Spurts in OI API error: {e}")
-    print("⚠️ Spurts in OI auto-download block thayu che (NSE Cloudflare). Manual CSV upload option ready che.")
+    if _build_spurts_from_fo_bhavcopy(session, ddmmyyyy):
+        return True
+    if not date_mismatch:
+        print("⚠️ Spurts in OI auto-download block thayu che (NSE Cloudflare). Manual CSV upload option ready che.")
     return False
 
 def download_indices_snapshot(session, ddmmyyyy):

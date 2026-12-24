@@ -75,13 +75,18 @@ def _default_report_date():
 st.sidebar.header("📅 1. Date Select Karo")
 selected_date = st.sidebar.date_input("Report Date", value=_default_report_date())
 
-# Auto-fetch once on first load when local folder is empty (e.g., fresh Streamlit Cloud deploy)
+# Auto-fetch once on first load when any core file is missing (e.g., fresh Streamlit Cloud deploy)
 _boot_ddmmyyyy = selected_date.strftime("%d%m%Y")
-_boot_has_any = any(
+_boot_has_all = all(
     os.path.exists(os.path.join(DATA_DIR, fn))
-    for fn in (f"fao_participant_oi_{_boot_ddmmyyyy}.csv", f"MTO_{_boot_ddmmyyyy}.DAT", f"sec_bhavdata_full_{_boot_ddmmyyyy}.csv")
+    for fn in (
+        f"fao_participant_oi_{_boot_ddmmyyyy}.csv",
+        f"MTO_{_boot_ddmmyyyy}.DAT",
+        f"sec_bhavdata_full_{_boot_ddmmyyyy}.csv",
+        f"Spurts-in-OI-auto-{_boot_ddmmyyyy}.csv",
+    )
 )
-if not _boot_has_any and not st.session_state.get(f"boot_tried_{_boot_ddmmyyyy}"):
+if not _boot_has_all and not st.session_state.get(f"boot_tried_{_boot_ddmmyyyy}"):
     st.session_state[f"boot_tried_{_boot_ddmmyyyy}"] = True
     with st.spinner(f"Fetching latest EOD data for {selected_date.strftime('%d-%b-%Y')}..."):
         try:
