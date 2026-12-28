@@ -57,6 +57,8 @@ st.markdown(
 def _default_report_date():
     """Pick latest local EOD date if present; else previous trading day (avoids empty morning view)."""
     from datetime import timedelta
+    if st.session_state.get("resolved_default_date"):
+        return st.session_state["resolved_default_date"]
     candidates = []
     if os.path.exists(DATA_DIR):
         for name in os.listdir(DATA_DIR):
@@ -80,6 +82,13 @@ def _default_report_date():
         return (now - timedelta(days=days_back)).date()
     return now.date()
 
+def _prev_weekday(d):
+    from datetime import timedelta
+    d = d - timedelta(days=1)
+    while d.weekday() >= 5:
+        d = d - timedelta(days=1)
+    return d
+
 # --- SIDEBAR ---
 st.sidebar.header("📅 1. Date Select Karo")
 selected_date = st.sidebar.date_input("Report Date", value=_default_report_date())
@@ -99,7 +108,17 @@ if not _boot_has_all and not st.session_state.get(f"boot_tried_{_boot_ddmmyyyy}"
     st.session_state[f"boot_tried_{_boot_ddmmyyyy}"] = True
     with st.spinner(f"Fetching latest EOD data for {selected_date.strftime('%d-%b-%Y')}..."):
         try:
-            download_nse_eod(selected_date)
+            _dl = download_nse_eod(selected_date)
+            # If selected_date was an NSE holiday (no bhavdata & no participant_oi), step back to previous trading day
+            if not _dl.get("bhavdata") and not _dl.get("participant_oi") and not st.session_state.get("resolved_default_date"):
+                _cand = selected_date
+                for _ in range(4):
+                    _cand = _prev_weekday(_cand)
+                    _dl2 = download_nse_eod(_cand)
+                    if _dl2.get("bhavdata") or _dl2.get("participant_oi"):
+                        st.session_state["resolved_default_date"] = _cand
+                        st.rerun()
+                        break
         except Exception:
             pass
 
@@ -109,6 +128,8 @@ if st.sidebar.button("🔄 Download & Load Data"):
     missing = [k for k in ("participant_oi", "participant_vol", "mto", "bhavdata", "spurts_oi", "indices") if not dl_status.get(k)]
     if not missing:
         st.sidebar.success("Download complete! Badhi files mali gai.")
+    elif not dl_status.get("bhavdata") and not dl_status.get("participant_oi"):
+        st.sidebar.warning(f"{selected_date.strftime('%d-%b-%Y')} seems to be an NSE Holiday or EOD not published yet. Try the previous trading day.")
     else:
         st.sidebar.warning(f"Partial download. Missing/pending: {', '.join(missing)}")
 
