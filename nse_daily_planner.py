@@ -62,9 +62,9 @@ def _default_report_date():
     candidates = []
     if os.path.exists(DATA_DIR):
         for name in os.listdir(DATA_DIR):
-            for pfx, sfx in (("sec_bhavdata_full_", ".csv"), ("MTO_", ".DAT"), ("fao_participant_oi_", ".csv")):
-                if name.startswith(pfx) and name.endswith(sfx):
-                    d_txt = name[len(pfx):-len(sfx)]
+            if name.startswith("fao_participant_oi_") and name.endswith(".csv"):
+                d_txt = name[len("fao_participant_oi_"):-len(".csv")]
+                if os.path.exists(os.path.join(DATA_DIR, f"sec_bhavdata_full_{d_txt}.csv")):
                     try:
                         candidates.append(datetime.strptime(d_txt, "%d%m%Y").date())
                     except ValueError:
@@ -109,13 +109,13 @@ if not _boot_has_all and not st.session_state.get(f"boot_tried_{_boot_ddmmyyyy}"
     with st.spinner(f"Fetching latest EOD data for {selected_date.strftime('%d-%b-%Y')}..."):
         try:
             _dl = download_nse_eod(selected_date)
-            # If selected_date was an NSE holiday (no bhavdata & no participant_oi), step back to previous trading day
-            if not _dl.get("bhavdata") and not _dl.get("participant_oi") and not st.session_state.get("resolved_default_date"):
+            # If selected_date was an NSE holiday (missing F&O participant_oi or bhavdata), step back to previous trading day
+            if not (_dl.get("bhavdata") and _dl.get("participant_oi")) and not st.session_state.get("resolved_default_date"):
                 _cand = selected_date
                 for _ in range(4):
                     _cand = _prev_weekday(_cand)
                     _dl2 = download_nse_eod(_cand)
-                    if _dl2.get("bhavdata") or _dl2.get("participant_oi"):
+                    if _dl2.get("bhavdata") and _dl2.get("participant_oi"):
                         st.session_state["resolved_default_date"] = _cand
                         st.rerun()
                         break
@@ -128,7 +128,7 @@ if st.sidebar.button("🔄 Download & Load Data"):
     missing = [k for k in ("participant_oi", "participant_vol", "mto", "bhavdata", "spurts_oi", "indices") if not dl_status.get(k)]
     if not missing:
         st.sidebar.success("Download complete! Badhi files mali gai.")
-    elif not dl_status.get("bhavdata") and not dl_status.get("participant_oi"):
+    elif not (dl_status.get("bhavdata") and dl_status.get("participant_oi")):
         st.sidebar.warning(f"{selected_date.strftime('%d-%b-%Y')} seems to be an NSE Holiday or EOD not published yet. Try the previous trading day.")
     else:
         st.sidebar.warning(f"Partial download. Missing/pending: {', '.join(missing)}")
