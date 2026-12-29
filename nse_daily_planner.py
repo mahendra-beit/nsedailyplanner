@@ -55,10 +55,14 @@ st.markdown(
 )
 
 def _default_report_date():
-    """Pick latest local EOD date if present; else previous trading day (avoids empty morning view)."""
+    """Pick today's EOD after 15:45 IST on weekdays, else latest complete local/previous trading day."""
     from datetime import timedelta
     if st.session_state.get("resolved_default_date"):
         return st.session_state["resolved_default_date"]
+    now = now_ist()
+    # On weekdays after 15:45 IST, check today's EOD first (auto-falls back if not yet published)
+    if now.weekday() < 5 and (now.hour, now.minute) >= (15, 45):
+        return now.date()
     candidates = []
     if os.path.exists(DATA_DIR):
         for name in os.listdir(DATA_DIR):
@@ -71,16 +75,12 @@ def _default_report_date():
                         pass
     if candidates:
         return max(candidates)
-    now = now_ist()
-    # Before 15:45 IST (or on weekends), latest completed EOD is previous trading day
     if now.weekday() == 5:
         return (now - timedelta(days=1)).date()
     if now.weekday() == 6:
         return (now - timedelta(days=2)).date()
-    if (now.hour, now.minute) < (15, 45):
-        days_back = 3 if now.weekday() == 0 else 1
-        return (now - timedelta(days=days_back)).date()
-    return now.date()
+    days_back = 3 if now.weekday() == 0 else 1
+    return (now - timedelta(days=days_back)).date()
 
 def _prev_weekday(d):
     from datetime import timedelta
